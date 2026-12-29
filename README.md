@@ -10,6 +10,7 @@ Attributions to API tech providers and frameworks!
 
 [![TikTok](https://img.shields.io/badge/TikTok-@studiork3dps-000000?style=for-the-badge&logo=tiktok&logoColor=white)](https://www.tiktok.com/@studiork3dps)
 [![Instagram](https://img.shields.io/badge/Instagram-@rk3dps-E4405F?style=for-the-badge&logo=instagram&logoColor=white)](https://www.instagram.com/rk3dps/)
+[![Youtube](https://img.shields.io/badge/Youtube-@StudioRK3DPS-yt-E4405F?style=for-the-badge&logo=Youtube&logoColor=Black)](https://www.Youtube.com/StudioRK3DPS-yt/)
 
 ## Features
 
