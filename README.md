@@ -2,7 +2,7 @@
 
 Welcome to StudioRK3dps Community App & API Workflow Adaptation Streamlit app for turning text prompts into images and then converting those images into 3D models.
 
-[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://studiork3dps-community-app-7ujeaa3i9kknheoguwqw8d.streamlit.app/)
+[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://studiork3dps-community-app-api-workflow-adaptation-gv4mojnbp2p.streamlit.app/)
 
 Attributions to API tech providers and frameworks!
 
@@ -57,4 +57,12 @@ streamlit run streamlit_app.py
 ## Streamlit Cloud
 
 Use `streamlit_app.py` as the app entry point and add API keys in Streamlit secrets or environment variables. The repo is structured so it can be connected directly to Streamlit Cloud.
+
+The live Community Cloud app for this repository is:
+
+https://studiork3dps-community-app-api-workflow-adaptation-gv4mojnbp2p.streamlit.app/
+
+Community Cloud puts idle apps to sleep after about 12 hours. If you see **Zzzz — This app has gone to sleep due to inactivity**, click **Yes, get this app back up!** and wait for it to boot. Missing API keys show warnings; they should not crash startup.
+
+Python version is chosen in the Streamlit Cloud app settings, not from `runtime.txt`. This app currently runs on Python 3.14 there.
 
