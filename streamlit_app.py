@@ -16,6 +16,12 @@ import trimesh
 from dotenv import load_dotenv
 from PIL import Image, ImageDraw
 
+from comfy_client import (
+    MISSING_KEY_MESSAGE,
+    generate_image_core,
+    generate_stable_fast_3d,
+)
+
 
 load_dotenv()
 
@@ -23,7 +29,7 @@ load_dotenv()
 USER_KEY_FIELDS = [
     ("user_openai_key", "OpenAI API key", ["OPENAI_API_KEY"]),
     ("user_cohere_key", "Cohere API key", ["COHERE_API_KEY", "COHERE_KEY", "RKStudioCohere", "RKSTUDIO_COHERE_API_KEY"]),
-    ("user_stability_key", "Stability AI API key", ["STABILITY_KEY", "STABILITY_API_KEY"]),
+    ("user_comfy_key", "ComfyUI API key", ["COMFY_API_KEY", "COMFY_UI_API"]),
     ("user_pollinations_key", "Pollinations API key (optional)", ["POLLINATIONS_API_KEY", "POLLINATIONS_KEY"]),
 ]
 
@@ -67,6 +73,15 @@ def get_api_key(key_name):
         return st.secrets[key_name]
     except Exception:
         return None
+
+
+def get_comfy_api_key():
+    """Get the ComfyUI API key from the sidebar, environment, or Streamlit secrets."""
+    for name in ("COMFY_API_KEY", "COMFY_UI_API"):
+        value = get_api_key(name)
+        if value and str(value).strip():
+            return str(value).strip()
+    return None
 
 
 def get_cohere_api_key():
@@ -144,6 +159,7 @@ def _provider_options():
     """List the image generation providers exposed in the UI."""
     return [
         "OpenAI",
+        "ComfyUI",
         "Pollinations",
     ]
 
@@ -163,6 +179,7 @@ def _require_key_for_provider(provider):
     """Return the env variable name required for a provider or raise a friendly error."""
     keys = {
         "OpenAI": "OPENAI_API_KEY",
+        "ComfyUI": "COMFY_API_KEY",
         "Pollinations": "POLLINATIONS_API_KEY",
     }
     key_name = keys.get(provider)
@@ -203,11 +220,21 @@ def _generate_image_pollinations(prompt: str) -> str:
     raise RuntimeError("Pollinations did not return image data.")
 
 
+def _generate_image_comfy(prompt: str) -> str:
+    """Generate an image with Stable Image Core on Comfy's compatibility API."""
+    api_key = get_comfy_api_key()
+    if not api_key:
+        raise ValueError(MISSING_KEY_MESSAGE)
+    return _write_temp_image(generate_image_core(prompt, api_key))
+
+
 def generate_image_with_provider(prompt: str, provider: str) -> str:
     """Generate an image using any configured provider."""
     provider = provider or "OpenAI"
     if provider == "OpenAI":
         return generate_image_openai(prompt)
+    if provider == "ComfyUI":
+        return _generate_image_comfy(prompt)
     if provider == "Pollinations":
         return _generate_image_pollinations(prompt)
     raise ValueError(f"Unsupported image provider: {provider}")
@@ -879,8 +906,8 @@ installButton.addEventListener('click', async () => {
 APIs can be inserted in the sidebar on the left — click the arrow to open it.
 
 - **AI Chat Assistant** can give you ideas.
-- **Image Generation** can generate an image.
-- **3D Model Generation** can generate 3D models.
+- **Image Generation** can generate an image with OpenAI, ComfyUI, or Pollinations.
+- **3D Model Generation** can generate 3D models with ComfyUI Stable Fast 3D.
 - **3D File Viewer** is for viewing models.
 - **Convert to OBJ** can convert a model's format to OBJ.
 - **Convert to STL** can convert a model's format to STL.
@@ -919,6 +946,11 @@ APIs can be inserted in the sidebar on the left — click the arrow to open it.
                 key="openai_image_model_select",
             )
             os.environ["OPENAI_IMAGE_MODEL"] = selected_model
+        elif provider == "ComfyUI":
+            if get_comfy_api_key():
+                st.caption("Using ComfyUI Stable Image Core. This spends Comfy credits.")
+            else:
+                st.warning(MISSING_KEY_MESSAGE)
         else:
             st.caption(f"Using {provider} for image generation. Add the matching API key in the sidebar or your .env file.")
 
@@ -959,9 +991,12 @@ APIs can be inserted in the sidebar on the left — click the arrow to open it.
             vertex_count = st.number_input("Vertex Count (-1 = auto)", value=-1)
             filename_glb = st.text_input("GLB filename (no extension)", value="model", key="filename_glb_tab2_sta")
 
-            if st.button("Generate 3D Model", key="generate_3d_stability"):
-                with st.spinner("Generating 3D model..."):
-                    glb_path = generate_3d_model_stability(
+            if not get_comfy_api_key():
+                st.warning(MISSING_KEY_MESSAGE)
+
+            if st.button("Generate 3D Model", key="generate_3d_comfy"):
+                with st.spinner("Generating 3D model with ComfyUI..."):
+                    glb_path = generate_3d_model_comfy(
                         image_path,
                         texture_resolution,
                         foreground_ratio,
@@ -1555,46 +1590,14 @@ def generate_image_openai(prompt: str) -> str:
         return ""
 
 
-def image_to_3d(host, image_path, **kwargs):
-    stability_key = get_api_key("STABILITY_KEY") or get_api_key("STABILITY_API_KEY")
-    if not stability_key:
-        raise ValueError("STABILITY_KEY/STABILITY_API_KEY not found in environment or secrets")
-
-    # Stability's 3D endpoint requires a genuine multipart/form-data upload.
-    # Sending kwargs as raw form fields without the file part triggers the exact
-    # "content-type: must be multipart/form-data" response seen in production.
-    with open(image_path, "rb") as image_file:
-        response = requests.post(
-            host,
-            headers={
-                "Authorization": "Bearer " + stability_key,
-                "Accept": "model/gltf-binary",
-            },
-            files={"image": (os.path.basename(image_path), image_file, "image/png")},
-            data={str(k): str(v) for k, v in kwargs.items() if v is not None},
-            timeout=180,
-        )
-
-    if not response.ok:
-        detail = response.text
-        if response.status_code == 401:
-            raise Exception(f"Stability authentication failed (401). Check STABILITY key. Details: {detail}")
-        if response.status_code == 403:
-            raise Exception(
-                "Stability returned 403 (forbidden). Your API key likely does not have access to the Stable Fast 3D endpoint. "
-                f"Details: {detail}"
-            )
-        raise Exception(f"Stability request failed ({response.status_code}): {detail}")
-
-    return response.content
-
-
-def generate_3d_model_stability(image_path, texture_resolution, foreground_ratio, remesh, vertex_count):
+def generate_3d_model_comfy(image_path, texture_resolution, foreground_ratio, remesh, vertex_count):
     try:
-        host = "https://api.stability.ai/v2beta/3d/stable-fast-3d"
-        glb_data = image_to_3d(
-            host=host,
-            image_path=image_path,
+        api_key = get_comfy_api_key()
+        if not api_key:
+            raise ValueError(MISSING_KEY_MESSAGE)
+        glb_data = generate_stable_fast_3d(
+            image_path,
+            api_key,
             texture_resolution=texture_resolution,
             foreground_ratio=foreground_ratio,
             remesh=remesh,
@@ -1608,7 +1611,6 @@ def generate_3d_model_stability(image_path, texture_resolution, foreground_ratio
         return tmp.name
     except Exception as e:
         st.error(f"3D generation failed: {e}")
-        traceback.print_exc()
         return ""
 
 
